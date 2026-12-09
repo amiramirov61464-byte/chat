@@ -1,0 +1,129 @@
+@page "/admin"
+@layout EmptyLayout
+@rendermode InteractiveServer
+@using ChatApp.Components
+... (остальной код админки)
+
+<div class="admin-layout">
+    <aside class="admin-sidebar">
+        <div class="logo">🛡️ Admin</div>
+        <nav class="admin-nav">
+            <a href="/chat" class="nav-link">💬 Перейти в чат</a>
+        </nav>
+    </aside>
+
+    <main class="admin-main">
+        <header class="admin-header">
+            <h1>Панель управления</h1>
+            <div class="admin-badge">Online</div>
+        </header>
+
+        <!-- Статистика -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon">📁</div>
+                <div class="stat-info">
+                    <h3>Всего чатов</h3>
+                    <div class="value">@ChatData.Chats.Count</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">💬</div>
+                <div class="stat-info">
+                    <h3>Всего сообщений</h3>
+                    <div class="value">@GetTotalMessages()</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Таблица чатов -->
+        <div class="content-panel">
+            <div class="panel-header">
+                <h2>Управление чатами</h2>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Собеседник</th>
+                            <th>Сообщений</th>
+                            <th style="text-align: right;">Действие</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (ChatData.Chats.Count == 0)
+                        {
+                            <tr><td colspan="3" class="empty-table">Нет активных чатов</td></tr>
+                        }
+                        @foreach (var chat in ChatData.Chats)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="user-cell">
+                                        <div class="mini-avatar" style="background: #f59e0b;">@chat.Name.Substring(0, 1).ToUpper()</div>
+                                        <strong>@chat.Name</strong>
+                                    </div>
+                                </td>
+                                <td><span class="badge">@chat.Messages.Count</span></td>
+                                <td style="text-align: right;">
+                                    <button class="btn-danger" @onclick="() => DeleteChat(chat)">Удалить</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Таблица сообщений -->
+        <div class="content-panel">
+            <div class="panel-header">
+                <h2>История сообщений</h2>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Чат</th>
+                            <th>Отправитель</th>
+                            <th>Текст</th>
+                            <th>Время</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (GetTotalMessages() == 0)
+                        {
+                            <tr><td colspan="4" class="empty-table">Нет сообщений</td></tr>
+                        }
+                        @foreach (var chat in ChatData.Chats)
+                        {
+                            @foreach (var msg in chat.Messages)
+                            {
+                                <tr>
+                                    <td style="color: #888;">@chat.Name</td>
+                                    <td><strong>@msg.Sender</strong></td>
+                                    <td>@msg.Text</td>
+                                    <td style="color: #888;">@msg.Time</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+</div>
+
+@code {
+    private int GetTotalMessages()
+    {
+        int count = 0;
+        foreach (var chat in ChatData.Chats) count += chat.Messages.Count;
+        return count;
+    }
+
+    private void DeleteChat(ChatData.ChatModel chat)
+    {
+        ChatData.Chats.Remove(chat);
+    }
+}

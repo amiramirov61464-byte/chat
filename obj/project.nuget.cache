@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "4DRC8y9nCWI=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\amir7\\OneDrive\\Desktop\\ChatAppCSharp\\ChatApp\\ChatApp.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\amir7\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.16\\microsoft.aspnetcore.app.internal.assets.10.0.16.nupkg.sha512"
+  ],
+  "logs": []
+}

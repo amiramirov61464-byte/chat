@@ -1,0 +1,261 @@
+@page "/chat"
+@rendermode InteractiveServer
+@using ChatApp.Components
+@implements IDisposable
+
+<div class="max-app">
+    <aside class="icon-sidebar">
+        <div class="icon-item active"><i class="bi bi-chat-fill"></i><span>Все</span></div>
+    </aside>
+
+    <aside class="chat-sidebar">
+        <div class="sidebar-header">
+            <h2>Чаты</h2>
+            <button class="add-btn" @onclick="() => showCreateModal = true">+</button>
+        </div>
+
+        @if (showCreateModal)
+        {
+            <div class="modal-overlay">
+                <div class="modal-content">
+                    <h3>Новый чат</h3>
+                    <input type="text" @bind="newChatName" placeholder="Имя собеседника" class="modal-input" />
+                    <div class="modal-actions">
+                        <button class="btn-cancel" @onclick="() => showCreateModal = false">Отмена</button>
+                        <button class="btn-save" @onclick="CreateChat">Создать</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="chat-list">
+            @foreach (var chat in ChatData.Chats)
+            {
+                <div class="chat-item @(currentChat == chat ? "active" : "")" 
+                     @onclick="() => SelectChat(chat)"
+                     @oncontextmenu="e => ShowChatMenu(e, chat)"
+                     @oncontextmenu:preventDefault="true">
+                    <div class="avatar" style="background: #f59e0b;">@chat.Name.Substring(0, 1).ToUpper()</div>
+                    <div class="chat-info">
+                        <div class="chat-name">@chat.Name</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </aside>
+
+    <main class="chat-area">
+        @if (currentChat != null)
+        {
+            <header class="chat-header">
+                <div class="header-left">
+                    <div class="avatar" style="background: #f97316;">@currentChat.Name.Substring(0, 1).ToUpper()</div>
+                    <div class="header-info">
+                        <h3>@currentChat.Name</h3>
+                    </div>
+                </div>
+            </header>
+
+            <div class="messages-area">
+                @foreach (var msg in currentChat.Messages)
+                {
+                    <div class="msg-row @(msg.Sender == "Вы" ? "mine" : "theirs")"
+                         @oncontextmenu="e => ShowMessageMenu(e, msg)"
+                         @oncontextmenu:preventDefault="true">
+                        <div class="msg-bubble">
+                            @if (msg.Sender != "Вы") { <div class="msg-author">@msg.Sender</div> }
+                            <div class="msg-text">@msg.Text</div>
+                            <div class="msg-meta">
+                                <span class="time">@msg.Time</span>
+                                @if (msg.Sender == "Вы") { <i class="bi bi-check2-all"></i> }
+                            </div>
+                            
+                            @if (!string.IsNullOrEmpty(msg.Reaction))
+                            {
+                                <div class="msg-reaction-badge @(msg.Sender == "Вы" ? "mine-reaction" : "")">
+                                    <span>@msg.Reaction</span>
+                                    <span class="reaction-count">1</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="input-area">
+                <input type="text" @bind="newMessage" @bind:event="oninput" @onkeydown="HandleKeyDown" placeholder="Сообщение">
+                <button class="send-btn" @onclick="SendMessage"><i class="bi bi-send-fill"></i></button>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state"><h2>Выберите чат</h2></div>
+        }
+    </main>
+
+    @if (showChatContextMenu)
+    {
+        <div class="context-menu" style="left: @(menuX)px; top: @(menuY)px;">
+            <div class="ctx-item danger" @onclick="DeleteChat">🗑 Удалить чат</div>
+        </div>
+    }
+
+    @if (showMsgContextMenu)
+    {
+        <div class="context-menu" style="left: @(menuX)px; top: @(menuY)px;">
+            <div class="ctx-item" @onclick="ReplyToMessage">↪ Ответить</div>
+            <div class="ctx-item danger" @onclick="DeleteMessage">🗑 Удалить</div>
+            <div class="ctx-reactions">
+                <span @onclick='() => ReactToMessage("👍")'>👍</span>
+                <span @onclick='() => ReactToMessage("❤️")'>❤️</span>
+                <span @onclick='() => ReactToMessage("😂")'>😂</span>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private ChatData.ChatModel? currentChat;
+    private string newMessage = "";
+    
+    private bool showCreateModal = false;
+    private string newChatName = "";
+    
+    private bool showChatContextMenu = false;
+    private bool showMsgContextMenu = false;
+    private int menuX = 0;
+    private int menuY = 0;
+    private ChatData.ChatModel? chatToDelete;
+    private ChatData.MessageModel? msgToAction;
+
+    private System.Threading.Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        // Таймер для обновления экрана каждые 500 мс, чтобы видеть чужие сообщения
+        _timer = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null, 500, 500);
+    }
+
+    private void CreateChat()
+    {
+        if (string.IsNullOrWhiteSpace(newChatName)) return;
+        var newChat = new ChatData.ChatModel { Name = newChatName };
+        ChatData.Chats.Add(newChat);
+        currentChat = newChat;
+        newChatName = "";
+        showCreateModal = false;
+    }
+
+    private void SelectChat(ChatData.ChatModel chat)
+    {
+        currentChat = chat;
+        showChatContextMenu = false;
+        showMsgContextMenu = false;
+    }
+
+    private void SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(newMessage) || currentChat == null) return;
+        
+        string textToSend = newMessage.Trim();
+        newMessage = ""; 
+
+        currentChat.Messages.Add(new ChatData.MessageModel { Sender = "Вы", Text = textToSend });
+        
+        // Автоответ бота
+        string? botReply = GetBotReply(textToSend);
+        if (botReply != null)
+        {
+            currentChat.Messages.Add(new ChatData.MessageModel { Sender = currentChat.Name, Text = botReply });
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") SendMessage();
+    }
+
+    private string? GetBotReply(string message)
+    {
+        string text = message.ToLower().Trim();
+        var random = new Random();
+
+        if (text == "привет" || text == "ку" || text == "сап")
+        {
+            string[] replies = { "Привет", "Ку", "Сап", "Здарова" };
+            return replies[random.Next(replies.Length)];
+        }
+        if (text == "как ты?" || text == "как дела?")
+        {
+            string[] replies = { "Норм, сам как?", "Пойдет, ты как?" };
+            return replies[random.Next(replies.Length)];
+        }
+        if (text == "че делаешь?" || text == "что делаешь?")
+        {
+            string[] replies = { "Сижу", "Лежу", "Сижу, ты че?" };
+            return replies[random.Next(replies.Length)];
+        }
+        if (text == "занят?" || text == "занят")
+        {
+            return "Нет, че хотел?";
+        }
+        return null;
+    }
+
+    private void ShowChatMenu(MouseEventArgs e, ChatData.ChatModel chat)
+    {
+        showChatContextMenu = true;
+        showMsgContextMenu = false;
+        menuX = (int)e.ClientX;
+        menuY = (int)e.ClientY;
+        chatToDelete = chat;
+    }
+
+    private void DeleteChat()
+    {
+        if (chatToDelete != null)
+        {
+            ChatData.Chats.Remove(chatToDelete);
+            if (currentChat == chatToDelete) currentChat = null;
+        }
+        showChatContextMenu = false;
+    }
+
+    private void ShowMessageMenu(MouseEventArgs e, ChatData.MessageModel msg)
+    {
+        showMsgContextMenu = true;
+        showChatContextMenu = false;
+        menuX = (int)e.ClientX;
+        menuY = (int)e.ClientY;
+        msgToAction = msg;
+    }
+
+    private void ReplyToMessage()
+    {
+        if (msgToAction != null) newMessage = $"@{msgToAction.Sender}: {msgToAction.Text} ";
+        showMsgContextMenu = false;
+    }
+
+    private void DeleteMessage()
+    {
+        if (msgToAction != null && currentChat != null)
+        {
+            currentChat.Messages.Remove(msgToAction);
+        }
+        showMsgContextMenu = false;
+    }
+
+    private void ReactToMessage(string emoji)
+    {
+        if (msgToAction != null && string.IsNullOrEmpty(msgToAction.Reaction))
+        {
+            msgToAction.Reaction = emoji;
+        }
+        showMsgContextMenu = false;
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+}
